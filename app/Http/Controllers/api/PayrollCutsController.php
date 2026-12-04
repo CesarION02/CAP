@@ -3,129 +3,124 @@
 namespace App\Http\Controllers\api;
 
 use App\Http\Controllers\Controller;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
+use DB;
 
+/**
+ * CAP - API de fechas de corte de prenómina.
+ * GET /api/payrollcuts?year=YYYY  (si no se manda year, se usa el año actual)
+ * Regresa todos los cortes semanales y quincenales capturados del año (pasados y futuros).
+ */
 class PayrollCutsController extends Controller
 {
     public function getCuts(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'date' => 'nullable|date_format:Y-m-d',
+        $validator = \Validator::make($request->all(), [
+            'year' => 'nullable|integer|min:2000|max:2100',
         ]);
 
-        if ($validator->fails()) {
+        if($validator->fails()){
             return response()->json([
-                'status'  => 'error',
-                'message' => 'La fecha debe tener formato Y-m-d',
+                'status' => 'error',
+                'message' => 'El año debe ser un número de 4 dígitos',
+                'data' => null
             ], 422);
         }
 
         try {
-            $date = $request->input('date', Carbon::today()->toDateString());
+            $year = $request->year;
+            if(is_null($year)){
+                $year = Carbon::today()->year;
+            }
+
+            $lWeek = PayrollCutsController::getWeekCuts($year);
+            $lBiWeek = PayrollCutsController::getBiWeekCuts($year);
 
             return response()->json([
                 'status' => 'success',
-                'data'   => [
-                    'date'   => $date,
-                    'week'   => $this->buildWeekCuts($date),
-                    'biweek' => $this->buildBiWeekCuts($date),
-                ],
-            ]);
+                'message' => 'Fechas de corte obtenidas correctamente',
+                'data' => [
+                    'year' => (int) $year,
+                    'week' => $lWeek,
+                    'biweek' => $lBiWeek,
+                ]
+            ], 200);
         } catch (\Throwable $th) {
             \Log::error($th);
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => 'Error al obtener las fechas de corte',
+                'data' => null
             ], 500);
         }
     }
 
     /**
-     * Semanas: periodo que contiene la fecha + semanas ya terminadas del mismo año.
+     * Semanas: todos los cortes del año. La tabla week_cut ya tiene ini y fin.
      */
-    private function buildWeekCuts($date)
+    public static function getWeekCuts($year)
     {
-        $current = DB::table('week_cut')
-            ->where('ini', '<=', $date)
-            ->where('fin', '>=', $date)
-            ->first();
+        $lWeekCuts = \DB::table('week_cut')
+                        ->where('year', $year)
+                        ->orderBy('num')
+                        ->get();
 
-        $year = $current ? $current->year : Carbon::parse($date)->year;
+        $lCuts = [];
+        foreach($lWeekCuts as $cut){
+            $lCuts[] = PayrollCutsController::formatCut($cut->num, $cut->year, $cut->ini, $cut->fin);
+        }
 
-        $cuts = DB::table('week_cut')
-            ->where('year', $year)
-            ->where('fin', '<', $date)
-            ->orderBy('num')
-            ->get()
-            ->map(function ($c) {
-                return $this->formatCut($c->num, $c->year, $c->ini, $c->fin);
-            })
-            ->values();
-
-        return [
-            'current' => $current ? $this->formatCut($current->num, $current->year, $current->ini, $current->fin) : null,
-            'cuts'    => $cuts,
-        ];
+        return $lCuts;
     }
 
     /**
-     * Quincenas: solo existe dt_cut (fin); el inicio es el corte anterior + 1 día.
+     * Quincenas: todos los cortes del año. La tabla hrs_prepay_cut solo tiene dt_cut (fecha fin),
+     * el inicio es el corte anterior + 1 día.
      */
-    private function buildBiWeekCuts($date)
+    public static function getBiWeekCuts($year)
     {
-        $current = DB::table('hrs_prepay_cut')
-            ->where('is_delete', 0)
-            ->where('dt_cut', '>=', $date)
-            ->orderBy('dt_cut')
-            ->first();
+        $lBiWeekCuts = \DB::table('hrs_prepay_cut')
+                        ->where('is_delete', 0)
+                        ->where('year', $year)
+                        ->orderBy('dt_cut')
+                        ->get();
 
-        $year = $current ? $current->year : Carbon::parse($date)->year;
-
-        $closed = DB::table('hrs_prepay_cut')
-            ->where('is_delete', 0)
-            ->where('year', $year)
-            ->where('dt_cut', '<', $date)
-            ->orderBy('dt_cut')
-            ->get();
-
-        // Corte anterior al primero del año (normalmente el último del año pasado)
-        $firstDtCut = $closed->isNotEmpty() ? $closed->first()->dt_cut : ($current->dt_cut ?? null);
-        $prevDtCut = $firstDtCut
-            ? DB::table('hrs_prepay_cut')
-                ->where('is_delete', 0)
-                ->where('dt_cut', '<', $firstDtCut)
-                ->max('dt_cut')
-            : null;
-
-        $cuts = [];
-        foreach ($closed as $c) {
-            $cuts[] = $this->formatCut($c->num, $c->year, $this->nextDay($prevDtCut), $c->dt_cut);
-            $prevDtCut = $c->dt_cut;
+        if(count($lBiWeekCuts) == 0){
+            return [];
         }
 
+        //corte anterior al primero del año (normalmente el ultimo del año pasado)
+        $prevDtCut = \DB::table('hrs_prepay_cut')
+                        ->where('is_delete', 0)
+                        ->where('dt_cut', '<', $lBiWeekCuts[0]->dt_cut)
+                        ->max('dt_cut');
+
+        $lCuts = [];
+        foreach($lBiWeekCuts as $cut){
+            $lCuts[] = PayrollCutsController::formatCut($cut->num, $cut->year, PayrollCutsController::nextDay($prevDtCut), $cut->dt_cut);
+            $prevDtCut = $cut->dt_cut;
+        }
+
+        return $lCuts;
+    }
+
+    public static function formatCut($num, $year, $startDate, $endDate)
+    {
         return [
-            'current' => $current
-                ? $this->formatCut($current->num, $current->year, $this->nextDay($prevDtCut), $current->dt_cut)
-                : null,
-            'cuts'    => $cuts,
+            'num' => (int) $num,
+            'year' => (int) $year,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
         ];
     }
 
-    private function formatCut($num, $year, $start, $end)
+    public static function nextDay($date)
     {
-        return [
-            'num'        => (int) $num,
-            'year'       => (int) $year,
-            'start_date' => $start,
-            'end_date'   => $end,
-        ];
-    }
+        if(is_null($date)){
+            return null;
+        }
 
-    private function nextDay($date)
-    {
-        return $date ? Carbon::parse($date)->addDay()->toDateString() : null;
+        return Carbon::parse($date)->addDay()->toDateString();
     }
 }
