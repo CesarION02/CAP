@@ -56,6 +56,7 @@ class DeptsGroupController extends Controller
 
         $newGroup = new departmentsGroup();
         $newGroup->name = $request->name;
+        $newGroup->code = $request->code;
         $newGroup->is_delete = false;
         // $newGroup->updated_by = session()->get('user_id');
         // $newGroup->created_by = session()->get('user_id');

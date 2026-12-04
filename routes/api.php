@@ -63,6 +63,13 @@ Route::group(['middleware' => 'auth:api'], function() {
     Route::get('getUserById/{id}', [
         'uses' => 'api\\apiGlobalUsersController@getUserById'
     ]);
+
+    /*
+    * get fechas de corte semanales y quincenales
+    **/
+    Route::get('payrollcuts', [
+        'uses' => 'api\\PayrollCutsController@getCuts'
+    ]);
 });
 
 Route::group(['middleware' => 'auth:api'], function() {
