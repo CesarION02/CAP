@@ -702,33 +702,53 @@ class assignController extends Controller
                 return redirect()->back()->withErrors($result->message);
             }
         }
-        if($request->contador > 1){
-            $group = new groupSchedule();
-            $group->name = $request->nameGroup;
-            $group->delete = false;
-            $group->created_by = session()->get('user_id');
-            $group->updated_by = session()->get('user_id');
-            $group->save();
-            $group_num = $group->id;
+        $contador = intval($request->contador);
+        if ($contador < 1) {
+            return redirect()->back()->withInput()->withErrors('Debe agregar al menos un horario');
         }
-        for($i = 1 ; $request->contador >= $i ; $i++){
-            
-            $asignacion = new assign_schedule();
-            $asignacion->employee_id = $request->empleado;
-            $cadena = 'horario'.$i;
-            $orden = 'orden'.$i;
-            $asignacion->schedule_template_id = $request->$cadena;
-            $asignacion->start_date = $start;
-            $asignacion->end_date = $end;
-            $asignacion->order_gs = $request->$orden;
-            $asignacion->group_schedules_id = $group_num;
-            $asignacion->created_by = session()->get('user_id');
-            $asignacion->updated_by = session()->get('user_id');
-            $asignacion->save();
-        } 
-        $url =  'assigns/viewProgramming';
-        
-        return redirect($url)->with('mensaje','Asignación fue creada con éxito');
+
+        // Validar que cada horario exista antes de guardar nada
+        for ($i = 1; $i <= $contador; $i++) {
+            $idHorario = $request->input('horario'.$i);
+            if (!is_numeric($idHorario) || !schedule_template::where('id', $idHorario)->where('is_delete', 0)->exists()) {
+                return redirect()->back()->withInput()->withErrors("El horario #$i no es válido, vuelva a seleccionarlo");
+            }
+        }
+
+        try {
+            DB::beginTransaction();
+
+            if ($contador > 1) {
+                $group = new groupSchedule();
+                $group->name = $request->nameGroup;
+                $group->delete = false;
+                $group->created_by = session()->get('user_id');
+                $group->updated_by = session()->get('user_id');
+                $group->save();
+                $group_num = $group->id;
+            }
+
+            for ($i = 1; $i <= $contador; $i++) {
+                $asignacion = new assign_schedule();
+                $asignacion->employee_id = $request->empleado;
+                $asignacion->schedule_template_id = $request->input('horario'.$i);
+                $asignacion->start_date = $start;
+                $asignacion->end_date = $end;
+                $asignacion->order_gs = $request->input('orden'.$i);
+                $asignacion->group_schedules_id = $group_num;
+                $asignacion->created_by = session()->get('user_id');
+                $asignacion->updated_by = session()->get('user_id');
+                $asignacion->save();
+            }
+
+            DB::commit();
+        } catch (\Throwable $th) {
+            DB::rollBack();
+            \Log::error($th);
+            return redirect()->back()->withInput()->withErrors('Error al guardar la programación');
+        }
+
+        return redirect('assigns/viewProgramming')->with('mensaje','Asignación fue creada con éxito');
     }
 
     public function guardarDayprogram(Request $request){

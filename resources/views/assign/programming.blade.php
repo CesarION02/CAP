@@ -57,6 +57,7 @@ Asignar horario fijo
     var withEmp = <?php echo json_encode($withEmp); ?>;
     var routeValSch = <?php echo json_encode($route_validate_schedule); ?>;
     var idAssign = null;
+    var routeScheduleTemplate = <?php echo json_encode(route('agregar')); ?>;
 </script>
 <script>
     const form = document.querySelector('#assignIdForm');
