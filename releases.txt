@@ -36,3 +36,9 @@ date: 2026-12-04
 description: Se agrego correo de incidencias pendientes colgado de los correos de cierre de prenómina y tambien se agrego
 una api para consulta de los cortes de semana y quincena para que lo consuma PGH.
 -------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------
+feat: Cambio de mensaje cuando una nómina esta cerrada y se trata de agregar algo(Pedido por Sergio Flores).
+author: Cesar Orozco
+date: 2026-12-09
+description: Hay una función que revisa si la nómina esta cerrada o no y contesta.
+-------------------------------------------------------------------------------------------------------------------------

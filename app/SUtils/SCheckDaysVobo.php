@@ -110,7 +110,14 @@ class SCheckDaysVobo {
     
             if ($oToday->gt($oDt_cut)) {
                 $isInRange = false;
-                $message = 'La prenómina ' . $type . ' ' . $num . ' cerró el ' . SDateFormatUtils::formatDate($dt_cut, 'ddd D-m-Y') . ' , no se puede modificar.';
+
+                $sFechaCorte  = SDateFormatUtils::formatDate($dt_cut, 'ddd D-m-Y');
+                $sFechaCierre = SDateFormatUtils::formatDate($oDt_cut->format('Y-m-d'), 'ddd D-m-Y');
+
+                $message = 'La prenómina ' . $type . ' ' . $num . ' (con corte al ' . $sFechaCorte . ') ' .
+                           'se cerró el ' . $sFechaCierre . '. ' .
+                           'Una vez cerrada, no se permite registrar ni autorizar movimientos ' .
+                           '(incidencias, cambios de turno, horarios, etc.) con fechas de ese periodo.';
             }
             
             if (!$isInRange) {
