@@ -9,8 +9,8 @@ class SCutoffDates
     public static function processCutoffDates($sDate)
     {
         $oDate = Carbon::parse($sDate);
-        $oFdY = firstDayYear::where('year', $oDate->year)
-                            ->where('is_delete', 0)
+        $oFdY = firstDayYear::where('is_delete', 0)
+                            ->orderBy('year', 'desc')
                             ->first();
 
         if ($oFdY == null) {
